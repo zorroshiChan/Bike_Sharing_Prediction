@@ -5,6 +5,7 @@ import pandas as pd
 import numpy as np
 from pathlib import Path
 
+
 # ==========================================
 # 1. KONFIGURASI APLIKASI
 # ==========================================
@@ -17,7 +18,7 @@ st.set_page_config(
 
 
 # ==========================================
-# TEMA ORANYE, PINK, DAN UNGU
+# 2. TEMA APLIKASI
 # ==========================================
 
 st.markdown("""
@@ -82,7 +83,8 @@ p, label, .stMarkdown {
 }
 
 /* Input dan select */
-.stSelectbox, .stSlider {
+.stSelectbox,
+.stSlider {
     margin-bottom: 10px;
 }
 
@@ -101,18 +103,27 @@ hr {
 
 
 # ==========================================
-# 2. MEMUAT MODEL DAN PREPROCESSING
+# 3. MEMUAT MODEL DAN PREPROCESSING
 # ==========================================
 
 BASE_DIR = Path(__file__).parent
 MODEL_DIR = BASE_DIR / "model"
 
-rf_model = joblib.load(MODEL_DIR / "random_forest_model.joblib")
-encoder = joblib.load(MODEL_DIR / "onehot_encoder.joblib")
-feature_names = joblib.load(MODEL_DIR / "feature_names.joblib")
+rf_model = joblib.load(
+    MODEL_DIR / "random_forest_model.joblib"
+)
+
+encoder = joblib.load(
+    MODEL_DIR / "onehot_encoder.joblib"
+)
+
+feature_names = joblib.load(
+    MODEL_DIR / "feature_names.joblib"
+)
+
 
 # ==========================================
-# 3. JUDUL APLIKASI
+# 4. JUDUL APLIKASI
 # ==========================================
 
 st.title("🚲 Bike Sharing Prediction")
@@ -124,8 +135,9 @@ st.write(
 
 st.divider()
 
+
 # ==========================================
-# 4. FORM INPUT PENGGUNA
+# 5. FORM INPUT PENGGUNA
 # ==========================================
 
 st.subheader("Masukkan Kondisi Penyewaan Sepeda")
@@ -134,7 +146,12 @@ with st.form("prediction_form"):
 
     col1, col2 = st.columns(2)
 
+    # --------------------------------------
+    # Kolom 1: Waktu dan Musim
+    # --------------------------------------
+
     with col1:
+
         season = st.selectbox(
             "Musim",
             options=[1, 2, 3, 4],
@@ -182,7 +199,12 @@ with st.form("prediction_form"):
             ][x]
         )
 
+    # --------------------------------------
+    # Kolom 2: Kondisi dan Cuaca
+    # --------------------------------------
+
     with col2:
+
         holiday = st.selectbox(
             "Hari Libur",
             options=[0, 1],
@@ -206,41 +228,56 @@ with st.form("prediction_form"):
             }[x]
         )
 
-        temp = st.slider(
-            "Suhu (Normalized)",
-            min_value=0.0,
-            max_value=1.0,
-            value=0.5,
-            step=0.01
+        # Suhu dalam Celsius
+        temp_c = st.slider(
+            "Suhu (°C)",
+            min_value=0,
+            max_value=41,
+            value=20,
+            step=1
         )
 
-        hum = st.slider(
-            "Kelembapan (Normalized)",
-            min_value=0.0,
-            max_value=1.0,
-            value=0.5,
-            step=0.01
+        # Kelembapan dalam persen
+        hum_percent = st.slider(
+            "Kelembapan (%)",
+            min_value=0,
+            max_value=100,
+            value=70,
+            step=1
         )
 
-        windspeed = st.slider(
-            "Kecepatan Angin (Normalized)",
-            min_value=0.0,
-            max_value=1.0,
-            value=0.2,
-            step=0.01
+        # Kecepatan angin dalam km/jam
+        windspeed_kmh = st.slider(
+            "Kecepatan Angin (km/jam)",
+            min_value=0,
+            max_value=67,
+            value=15,
+            step=1
         )
 
     submitted = st.form_submit_button(
         "Prediksi Jumlah Penyewaan Sepeda"
     )
 
+
 # ==========================================
-# 5. PROSES PREDIKSI
+# 6. PROSES PREDIKSI
 # ==========================================
 
 if submitted:
 
+    # --------------------------------------
+    # Normalisasi input sesuai dataset
+    # --------------------------------------
+
+    temp = temp_c / 41
+    hum = hum_percent / 100
+    windspeed = windspeed_kmh / 67
+
+    # --------------------------------------
     # Data input awal
+    # --------------------------------------
+
     input_data = pd.DataFrame([{
         "season": season,
         "yr": yr,
@@ -255,13 +292,17 @@ if submitted:
         "windspeed": windspeed
     }])
 
-    # Memisahkan fitur kategorikal
+    # --------------------------------------
+    # One-Hot Encoding
+    # --------------------------------------
+
     categorical_data = input_data[
         ["season", "weathersit"]
     ]
 
-    # One-Hot Encoding
-    encoded_data = encoder.transform(categorical_data)
+    encoded_data = encoder.transform(
+        categorical_data
+    )
 
     encoded_df = pd.DataFrame(
         encoded_data,
@@ -270,7 +311,10 @@ if submitted:
         )
     )
 
+    # --------------------------------------
     # Fitur numerik
+    # --------------------------------------
+
     numerical_df = input_data[
         [
             "yr",
@@ -282,7 +326,10 @@ if submitted:
         ]
     ].copy()
 
+    # --------------------------------------
     # Cyclical Encoding
+    # --------------------------------------
+
     numerical_df["hr_sin"] = np.sin(
         2 * np.pi * input_data["hr"] / 24
     )
@@ -307,21 +354,32 @@ if submitted:
         2 * np.pi * input_data["weekday"] / 7
     )
 
-    # Menggabungkan fitur hasil preprocessing
+    # --------------------------------------
+    # Menggabungkan hasil preprocessing
+    # --------------------------------------
+
     final_input = pd.concat(
         [numerical_df, encoded_df],
         axis=1
     )
 
-    # Menyesuaikan urutan fitur dengan saat training
+    # Menyesuaikan urutan fitur dengan training
     final_input = final_input.reindex(
         columns=feature_names
     )
 
-    # Prediksi menggunakan Random Forest
-    prediction = rf_model.predict(final_input)[0]
+    # --------------------------------------
+    # Prediksi Random Forest
+    # --------------------------------------
 
-    # Menampilkan hasil
+    prediction = rf_model.predict(
+        final_input
+    )[0]
+
+    # --------------------------------------
+    # Menampilkan hasil prediksi
+    # --------------------------------------
+
     st.divider()
     st.subheader("Hasil Prediksi")
 
